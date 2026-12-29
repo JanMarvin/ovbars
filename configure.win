@@ -42,11 +42,19 @@ TARGET="$("${R_HOME}/bin${R_ARCH_BIN}/Rscript.exe" -e '
   }
 ')"
 
+CC="$("${R_HOME}/bin${R_ARCH_BIN}/R" CMD config CC)"
+
+# Rust >= 1.100 needs libsynchronization. Rtools40 (R 4.1) does not have it, gcc
+# returns the bare file name then.
+SYNC_LIB="-lsynchronization"
+if [ "$(${CC} -print-file-name=libsynchronization.a | tr -d '\r')" = "libsynchronization.a" ]; then
+  SYNC_LIB=""
+fi
+
 # Rust >= 1.101 uses native thread-local storage, which GNU ld < 2.44 links
 # wrongly (R crashes). gcc then has to use the linker that comes with Rust.
 LINK_FLAGS=""
 if [ "${TARGET}" = "x86_64-pc-windows-gnu" ]; then
-  CC="$("${R_HOME}/bin${R_ARCH_BIN}/R" CMD config CC)"
   LD_MINOR="$(${CC} -Wl,--version 2> /dev/null | sed -n '1s/^GNU ld.* 2\.\([0-9]*\).*/\1/p')"
   RUST_MINOR="$(rustc --version | sed -n 's/^rustc 1\.\([0-9]*\).*/\1/p')"
   if [ "${RUST_MINOR:-0}" -ge 101 ] && [ "${LD_MINOR:-44}" -lt 44 ]; then
@@ -60,5 +68,6 @@ fi
 sed \
   -e "s/@TARGET@/${TARGET}/" \
   -e "s/@PROFILE@/${PROFILE}/" \
+  -e "s/@SYNC_LIB@/${SYNC_LIB}/" \
   -e "s|@LINK_FLAGS@|${LINK_FLAGS}|" \
   src/Makevars.win.in > src/Makevars.win
