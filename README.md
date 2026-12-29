@@ -99,7 +99,7 @@ ovbars::ovbar_meta(name = vba)
 
 ``` r
 # update and bundle the crates
-source("dev/prepare_libs.R")
+source("inst/prepare_libs.R")
 ```
 
 ## License
