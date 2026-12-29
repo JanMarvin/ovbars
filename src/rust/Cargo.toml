@@ -11,3 +11,7 @@ crate-type = ["staticlib"]
 [dependencies]
 ovba = "0.7.1"
 cfb = "0.10.0"
+
+[profile.release]
+lto = true
+codegen-units = 1
