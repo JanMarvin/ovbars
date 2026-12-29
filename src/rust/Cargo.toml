@@ -11,6 +11,7 @@ crate-type = ["staticlib", "lib"]
 [dependencies]
 savvy = "*"
 ovba = '0.7.1'
+cfb = '0.10.0'
 
 [profile.release]
 # By default, on release build, savvy terminates the R session when a panic

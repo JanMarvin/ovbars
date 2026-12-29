@@ -28,3 +28,12 @@ test_that("loading files work", {
   expect_equal(exp, got)
 
 })
+
+test_that("macros of a binary xls file are read", {
+
+  # gh_issue_416.xlsm in the older format
+  got <- ovbars::ovbar_out(name = test_path("testfiles", "gh_issue_416.xls"))
+  expect_named(got, c("Sheet1", "Sheet2", "ThisWorkbook"))
+  expect_match(got$Sheet1, "Private Sub Worksheet_SelectionChange(ByVal Target As Range)", fixed = TRUE)
+
+})

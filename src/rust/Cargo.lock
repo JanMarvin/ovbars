@@ -161,6 +161,7 @@ dependencies = [
 name = "ovbars"
 version = "0.1.5"
 dependencies = [
+ "cfb",
  "ovba",
  "savvy",
 ]

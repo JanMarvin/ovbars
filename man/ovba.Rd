@@ -22,3 +22,7 @@ A named list with character strings. The list is sorted alphabetically.
 \code{ovbar_meta()}: Returns a list of additional meta data of directories found
 in the vba binary. The latter is probably not useful for the user.
 }
+\details{
+The input can be a \code{vbaProject.bin} or a binary xls file, of which the macros
+are a part.
+}
