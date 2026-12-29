@@ -98,11 +98,8 @@ ovbars::ovbar_meta(name = vba)
 ## Development
 
 ``` r
-# document code
-savvy::savvy_update()
-devtools::document()
-# update vendored packages
-rextendr::vendor_pkgs()
+# update and bundle the crates
+source("dev/prepare_libs.R")
 ```
 
 ## License

@@ -1,12 +1,11 @@
 ^.*\.Rproj$
 ^\.Rproj\.user$
-^src/rust/.cargo$
 ^README.Rmd$
 ^.github$
 ^.lintr$
-^src/rust/patched-crates/.*\.cargo-checksum\.json$
 ^src/rust/vendor$
 ^src/\.cargo$
 ^src/Makevars$
 ^src/Makevars\.win$
 ^src/rust/target$
+^dev$

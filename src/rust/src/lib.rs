@@ -1,104 +1,110 @@
-use ovba::open_project;
-
-use savvy::savvy;
-use savvy::{OwnedStringSexp, OwnedListSexp, Sexp, Result};
-
 use std::collections::BTreeMap;
-use std::fs::read;
+use std::error::Error;
+use std::ffi::{c_char, c_int, CStr};
 use std::io::{Cursor, Read, Write};
+use std::panic::catch_unwind;
+use std::path::Path;
 
-fn as_sexp(map: BTreeMap<String, String>) -> Result<Sexp> {
-    let mut list = OwnedListSexp::new(map.len(), true)?;
+use ovba::{open_project, Project};
 
-    for (index, (key, value)) in map.iter().enumerate() {
-        let mut str = OwnedStringSexp::new(1)?;
-        str.set_elt(0, value)?;
-        list.set_name_and_value(index, key, str)?;
-    }
-
-    Ok(list.into())
+/// The result handed to C. It is freed with `ovbars_free()`.
+pub struct Items {
+    items: Vec<(String, String)>,
+    error: Option<String>,
 }
 
 // In a binary xls file the project is one folder of the file, `_VBA_PROJECT_CUR`.
 // Its content is copied into a file of its own, which has the layout of `vbaProject.bin`.
-fn project_data(data: Vec<u8>) -> Result<Vec<u8>> {
+fn read_project(path: &str) -> Result<Project, Box<dyn Error>> {
     const FOLDER: &str = "/_VBA_PROJECT_CUR";
 
+    let data = std::fs::read(path)?;
     let mut file = cfb::CompoundFile::open(Cursor::new(&data))?;
     if file.is_stream("/VBA/dir") || !file.is_storage(FOLDER) {
-        return Ok(data);
+        return Ok(open_project(data)?);
     }
 
-    let mut entries = Vec::new();
-    for entry in file.walk_storage(FOLDER)? {
-        entries.push((entry.path().to_path_buf(), entry.is_storage()));
-    }
-
+    let entries: Vec<_> = file.walk_storage(FOLDER)?.skip(1).collect();
     let mut project = cfb::CompoundFile::create(Cursor::new(Vec::new()))?;
-    for (path, is_storage) in entries {
-        let inner = path.strip_prefix(FOLDER)?;
-        if inner.as_os_str().is_empty() {
-            continue;
-        }
-        let target = std::path::Path::new("/").join(inner);
-        if is_storage {
+    for entry in entries {
+        let target = Path::new("/").join(entry.path().strip_prefix(FOLDER)?);
+        if entry.is_storage() {
             project.create_storage(&target)?;
         } else {
             let mut content = Vec::new();
-            file.open_stream(&path)?.read_to_end(&mut content)?;
+            file.open_stream(entry.path())?.read_to_end(&mut content)?;
             project.create_stream(&target)?.write_all(&content)?;
         }
     }
     project.flush()?;
 
-    Ok(project.into_inner().into_inner())
+    Ok(open_project(project.into_inner().into_inner())?)
 }
 
-/// `ovbars` allows to parse the OVBA file `vbaProject.bin` which contains
-/// macro variables in Office Open XML files
-///
-/// `ovbar_out()`: Returns a list of macro sources found in the vba binary.
-/// `ovbar_meta()`: Returns a list of additional meta data of directories found
-/// in the vba binary. The latter is probably not useful for the user.
-///
-/// The input can be a `vbaProject.bin` or a binary xls file, of which the macros
-/// are a part.
-/// @name ovba
-/// @param name the path to the input file
-/// @returns A named list with character strings. The list is sorted alphabetically.
-/// @export
-#[savvy]
-fn ovbar_out(name: &str) -> savvy::Result<savvy::Sexp> {
-    let data = read(name)?;
-    let project = open_project(project_data(data)?)?;
+fn read_items(path: &str, meta: bool) -> Result<BTreeMap<String, String>, Box<dyn Error>> {
+    let project = read_project(path)?;
+    if meta {
+        return Ok(project.list()?.into_iter().collect());
+    }
 
-    let mut map = BTreeMap::new();
+    let mut sources = BTreeMap::new();
     for module in &project.modules {
-        let src_code = project.module_source(&module.name)?;
-
-        map.insert(module.name.clone(), src_code);
+        sources.insert(module.name.clone(), project.module_source(&module.name)?);
     }
-
-    let list = as_sexp(map)?;
-
-    Ok(list)
+    Ok(sources)
 }
 
-/// @rdname ovba
-/// @export
-#[savvy]
-fn ovbar_meta(name: &str) -> savvy::Result<savvy::Sexp> {
-    // Read raw project container
-    let data = read(name)?;
-    let project = open_project(project_data(data)?)?;
+/// # Safety
+/// `path` has to be a string that ends with a zero byte.
+#[no_mangle]
+pub unsafe extern "C" fn ovbars_read(path: *const c_char, meta: c_int) -> *mut Items {
+    let path = CStr::from_ptr(path).to_string_lossy().into_owned();
 
-    let mut map = BTreeMap::new();
-    // Iterate over CFB entries
-    for (nm, path) in project.list()? {
-        map.insert(nm, path);
-    }
+    let (items, error) = match catch_unwind(|| read_items(&path, meta != 0).map_err(|e| e.to_string())) {
+        Ok(Ok(items)) => (items.into_iter().collect(), None),
+        Ok(Err(error)) => (Vec::new(), Some(error)),
+        Err(_) => (Vec::new(), Some("the file cannot be read".to_string())),
+    };
 
-    let list = as_sexp(map)?;
+    Box::into_raw(Box::new(Items { items, error }))
+}
 
-    Ok(list)
+/// # Safety
+/// `items` has to come from `ovbars_read()`.
+#[no_mangle]
+pub unsafe extern "C" fn ovbars_free(items: *mut Items) {
+    drop(Box::from_raw(items));
+}
+
+/// # Safety
+/// `items` has to come from `ovbars_read()`.
+#[no_mangle]
+pub unsafe extern "C" fn ovbars_length(items: *const Items) -> usize {
+    (*items).items.len()
+}
+
+/// The texts do not end with a zero byte, their size is written to `size`.
+/// `what` is 0 for the name of an item, 1 for its text and 2 for the error, which
+/// is a null pointer if there is none.
+///
+/// # Safety
+/// `items` has to come from `ovbars_read()` and `index` has to be smaller than its length.
+#[no_mangle]
+pub unsafe extern "C" fn ovbars_text(
+    items: *const Items,
+    index: usize,
+    what: c_int,
+    size: *mut usize,
+) -> *const c_char {
+    let items = &*items;
+    let text = match what {
+        0 => &items.items[index].0,
+        1 => &items.items[index].1,
+        _ => match &items.error {
+            Some(error) => error,
+            None => return std::ptr::null(),
+        },
+    };
+    *size = text.len();
+    text.as_ptr().cast()
 }

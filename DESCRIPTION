@@ -16,5 +16,5 @@ Suggests:
     openxlsx2,
     testthat (>= 3.0.0)
 Config/testthat/edition: 3
-SystemRequirements: Cargo (Rust's package manager), rustc
+SystemRequirements: Cargo (Rust's package manager), rustc >= 1.75
 Config/roxygen2/version: 8.1.0

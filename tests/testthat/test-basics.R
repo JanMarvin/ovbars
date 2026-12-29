@@ -37,3 +37,11 @@ test_that("macros of a binary xls file are read", {
   expect_match(got$Sheet1, "Private Sub Worksheet_SelectionChange(ByVal Target As Range)", fixed = TRUE)
 
 })
+
+test_that("files that cannot be read give an error", {
+
+  expect_error(ovbars::ovbar_out(tempfile()))
+  expect_error(ovbars::ovbar_out(test_path("test-basics.R")))
+  expect_error(ovbars::ovbar_out(c("a", "b")), "single file name")
+
+})
