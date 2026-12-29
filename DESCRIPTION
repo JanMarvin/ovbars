@@ -1,7 +1,7 @@
 Package: ovbars
 Type: Package
 Title: Accesses the 'ovba' rust library to extract vba binary files
-Version: 0.1.5
+Version: 0.2.0
 Language: en-US
 Authors@R: c(
   person("Jan Marvin", "Garbuszus", email = "jan.garbuszus@ruhr-uni-bochum.de", role = c("aut", "cre"))
@@ -12,9 +12,9 @@ BugReports: https://github.com/JanMarvin/ovbars/issues
 License: MIT + file LICENSE
 Encoding: UTF-8
 Roxygen: list(markdown = TRUE)
-Suggests: 
+Suggests:
     openxlsx2,
     testthat (>= 3.0.0)
 Config/testthat/edition: 3
 SystemRequirements: Cargo (Rust's package manager), rustc >= 1.75
-Config/roxygen2/version: 8.1.0
+Config/roxygen2/version: 8.1.2
